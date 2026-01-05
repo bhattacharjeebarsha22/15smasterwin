@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>15s Master - User App</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        :root { --p: #6366f1; --s: #10b981; --d: #ef4444; --bg: #f8fafc; }
+        body { font-family: 'Inter', sans-serif; margin: 0; background: var(--bg); color: #1e293b; user-select: none; }
+        
+        /* Screens */
+        .screen { display: none; padding: 20px; padding-bottom: 90px; animation: fadeIn 0.4s; }
+        .active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .card { background: white; border-radius: 20px; padding: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); margin-bottom: 15px; }
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 12px; font-weight: 600; cursor: pointer; transition: 0.3s; font-size: 15px; }
+        .btn-p { background: var(--p); color: white; }
+        .btn-s { background: var(--s); color: white; }
+        .btn-d { background: var(--d); color: white; }
+        input { width: 100%; padding: 14px; margin: 10px 0; border: 1.5px solid #eee; border-radius: 12px; box-sizing: border-box; font-size: 16px; outline: none; }
+
+        /* Wallet Navigation Buttons */
+        .wallet-nav { display: flex; gap: 10px; margin-bottom: 20px; }
+        .w-nav-btn { flex: 1; padding: 15px; text-align: center; background: white; border-radius: 15px; font-weight: 700; cursor: pointer; border: 2px solid #eee; transition: 0.3s; color: #64748b; }
+        .w-nav-btn.active-tab { border-color: var(--p); color: var(--p); background: #f5f3ff; }
+
+        /* Bottom Nav */
+        .nav { position: fixed; bottom: 0; width: 100%; background: white; display: flex; height: 75px; border-top: 1px solid #eee; z-index: 100; }
+        .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; color: #94a3b8; cursor: pointer; }
+        .active-nav { color: var(--p); font-weight: 600; }
+        
+        #timer { font-size: 50px; text-align: center; color: var(--p); font-weight: 700; margin: 20px 0; }
+        #press-btn { width: 160px; height: 160px; border-radius: 50%; border: 8px solid #e2e8f0; background: var(--p); color: white; font-size: 20px; font-weight: bold; display: block; margin: 0 auto; outline: none; }
+        
+        .maint { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: white; z-index: 9999; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div id="m-screen" class="maint"><h1>🛠️</h1><h2>Maintenance Mode</h2><p>Server is updating...</p></div>
+
+<!-- Auth Screen -->
+<div id="auth-page" class="screen active" style="text-align: center; padding-top: 50px;">
+    <h2>Master 15s</h2>
+    <div class="card">
+        <input type="email" id="email" placeholder="Email Address">
+        <input type="password" id="pass" placeholder="Password">
+        <button class="btn btn-p" onclick="handleAuth()">Login / Register</button>
+    </div>
+</div>
+
+<div id="main-content" style="display:none;">
+    <!-- Home Screen -->
+    <div id="home" class="screen">
+        <div id="notice-box" style="background:#fee2e2; color:#991b1b; padding:12px; border-radius:12px; margin-bottom:15px; display:none; font-size:13px; border:1px solid #fecaca;"></div>
+        <div class="card" style="background: linear-gradient(135deg, #4f46e5, #6366f1); color: white;">
+            <p style="margin:0; opacity:0.8;">Available Balance</p>
+            <h1 id="u-bal" style="font-size: 35px; margin: 5px 0;">৳ 0.00</h1>
+        </div>
+        <div class="card">
+            <h4>Transactions</h4>
+            <div id="u-hist" style="font-size: 12px; color: #64748b;">Loading...</div>
+        </div>
+    </div>
+
+    <!-- Play Screen -->
+    <div id="game" class="screen">
+        <div class="card">
+            <input type="number" id="bet-amt" placeholder="Enter Bet (৳)" style="text-align:center; font-weight:bold;">
+            <div id="timer">0.00s</div>
+            <button id="press-btn">PRESS</button>
+        </div>
+    </div>
+
+    <!-- Wallet Screen -->
+    <div id="wallet" class="screen">
+        <h3>Wallet Manager</h3>
+        <div class="wallet-nav">
+            <div id="tab-dep" class="w-nav-btn active-tab" onclick="switchWallet('dep')">📥 Add Money</div>
+            <div id="tab-with" class="w-nav-btn" onclick="switchWallet('with')">📤 Withdraw</div>
+        </div>
+
+        <!-- Add Money System -->
+        <div id="sec-dep">
+            <div class="card">
+                <h4>Deposit via UPI</h4>
+                <p style="font-size:12px; color:#64748b;">Amount লিখুন এবং 'Pay Now' বাটনে ক্লিক করে পেমেন্ট অ্যাপ সিলেক্ট করুন।</p>
+                <input type="number" id="dep-amt" placeholder="Enter Amount (৳)">
+                <button class="btn btn-s" onclick="triggerUPI()">Pay Now</button>
+                
+                <div id="trx-box" style="display:none; margin-top:20px; border-top:1px solid #eee; padding-top:10px;">
+                    <p style="font-size:12px; color:var(--p);">পেমেন্ট করার পর UTR/Transaction ID দিন:</p>
+                    <input id="trx-id" placeholder="12 Digit Transaction ID">
+                    <button class="btn btn-p" onclick="submitDeposit()">Submit Proof</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Withdraw System -->
+        <div id="sec-with" style="display:none;">
+            <div class="card">
+                <h4>Withdraw Funds</h4>
+                <p style="font-size:12px; color:#64748b;">ব্যালেন্স থেকে টাকা তুলতে আপনার UPI ID দিন।</p>
+                <input id="w-upi" placeholder="Your UPI ID (e.g. name@upi)">
+                <input type="number" id="w-amt" placeholder="Withdraw Amount (৳)">
+                <button class="btn btn-d" onclick="submitWithdraw()">Confirm Withdraw</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="nav">
+        <div class="nav-item active-nav" onclick="nav('home')">🏠<br>Home</div>
+        <div class="nav-item" onclick="nav('game')">🎮<br>Play</div>
+        <div class="nav-item" onclick="nav('wallet')">💰<br>Wallet</div>
+        <div class="nav-item" onclick="logout()">🚪<br>Logout</div>
+    </nav>
+</div>
+
+<script>
+// Firebase Config (একই কনফিগ অ্যাডমিন ও ইউজার দুই ফাইলে ব্যবহার করবেন)
+const firebaseConfig = {
+    apiKey: "AIzaSyD16gV6T6hQwkzL_1RT9ebix-SqevF7XuI",
+    authDomain: "smaster-d43ae.firebaseapp.com",
+    databaseURL: "https://smaster-d43ae-default-rtdb.firebaseio.com",
+    projectId: "smaster-d43ae",
+    storageBucket: "smaster-d43ae.firebasestorage.app",
+    messagingSenderId: "800861316600",
+    appId: "1:800861316600:web:7bc821bffd1facdd3f620d"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+const encodeEmail = (e) => e.replace(/\./g, ',');
+
+let userData = null, settings = {};
+
+// 📡 রিয়েল-টাইম অ্যাডমিন সেটিংস লিসেনার
+db.ref('settings').on('value', snap => {
+    settings = snap.val() || {};
+    document.getElementById('m-screen').style.display = settings.maintenance ? 'flex' : 'none';
+    if(settings.notice) {
+        document.getElementById('notice-box').innerText = settings.notice;
+        document.getElementById('notice-box').style.display = 'block';
+    } else {
+        document.getElementById('notice-box').style.display = 'none';
+    }
+});
+
+// 🔐 অথেন্টিকেশন
+async function handleAuth() {
+    const e = document.getElementById('email').value.toLowerCase(), p = document.getElementById('pass').value;
+    if(!e || !p) return alert("All fields required!");
+    const ref = db.ref('users/' + encodeEmail(e));
+    const snap = await ref.once('value');
+    if(!snap.val()) {
+        await ref.set({ email:e, pass:p, bal:0, status:'active' });
+    } else if(snap.val().pass !== p) {
+        return alert("Wrong password!");
+    }
+    localStorage.setItem('m15_user', e); location.reload();
+}
+
+window.onload = () => {
+    const user = localStorage.getItem('m15_user');
+    if(user) {
+        document.getElementById('auth-page').classList.remove('active');
+        document.getElementById('main-content').style.display = 'block';
+        db.ref('users/'+encodeEmail(user)).on('value', snap => {
+            userData = snap.val();
+            document.getElementById('u-bal').innerText = '৳ ' + userData.bal.toFixed(2);
+            renderHistory();
+        });
+        nav('home');
+    }
+};
+
+// 💳 ওয়ালেট ফাংশনালিটি
+function switchWallet(type) {
+    document.getElementById('sec-dep').style.display = type === 'dep' ? 'block' : 'none';
+    document.getElementById('sec-with').style.display = type === 'with' ? 'block' : 'none';
+    document.getElementById('tab-dep').classList.toggle('active-tab', type === 'dep');
+    document.getElementById('tab-with').classList.toggle('active-tab', type === 'with');
+}
+
+// অটো পেমেন্ট রিকোয়েস্ট (Add Money)
+function triggerUPI() {
+    const amt = document.getElementById('dep-amt').value;
+    const upi = settings.upiID; // অ্যাডমিন থেকে পাওয়া UPI ID
+    if(!amt || amt < 10) return alert("Minimum ৳10 required.");
+    if(!upi) return alert("Deposit currently disabled by admin.");
+
+    // পেমেন্ট অ্যাপ ওপেন করার লিংক
+    window.location.href = `upi://pay?pa=${upi}&pn=15sMaster&am=${amt}&cu=INR`;
+    
+    // ২ সেকেন্ড পর ট্রানজেকশন আইডি বক্স দেখাবে
+    setTimeout(() => {
+        document.getElementById('trx-box').style.display = 'block';
+    }, 2000);
+}
+
+function submitDeposit() {
+    const trx = document.getElementById('trx-id').value;
+    const amt = document.getElementById('dep-amt').value;
+    if(trx.length < 8) return alert("Invalid Transaction ID!");
+
+    db.ref('requests').push({
+        email: userData.email, type: 'DEPOSIT', amt: amt, info: trx, status: 'pending', date: new Date().toLocaleString()
+    });
+    alert("Deposit submitted! Admin will verify.");
+    document.getElementById('trx-box').style.display = 'none';
+    document.getElementById('dep-amt').value = '';
+}
+
+// উইথড্র ফাংশন (Withdraw)
+function submitWithdraw() {
+    const amt = parseFloat(document.getElementById('w-amt').value);
+    const upi = document.getElementById('w-upi').value;
+    if(!upi || amt < 50) return alert("Min withdraw ৳50 and UPI ID is must.");
+    if(amt > userData.bal) return alert("Insufficient balance!");
+
+    // ব্যালেন্স ইনস্ট্যান্ট কেটে নেওয়া
+    db.ref('users/'+encodeEmail(userData.email)).update({ bal: userData.bal - amt });
+    
+    db.ref('requests').push({
+        email: userData.email, type: 'WITHDRAW', amt: amt, info: upi, status: 'pending', date: new Date().toLocaleString()
+    });
+    alert("Withdrawal request sent successfully.");
+    document.getElementById('w-amt').value = '';
+}
+
+// 🎮 গেম লজিক
+let playing = false, start, timerInt;
+const playBtn = document.getElementById('press-btn');
+
+playBtn.onmousedown = playBtn.ontouchstart = (e) => {
+    if(e.type === 'touchstart') e.preventDefault();
+    const bet = parseFloat(document.getElementById('bet-amt').value);
+    if(!bet || bet <= 0 || userData.bal < bet) return alert("Check Balance/Bet!");
+    
+    playing = true; start = Date.now();
+    db.ref('users/'+encodeEmail(userData.email)).update({ bal: userData.bal - bet });
+    timerInt = setInterval(() => {
+        document.getElementById('timer').innerText = ((Date.now()-start)/1000).toFixed(2)+'s';
+    }, 50);
+};
+
+window.onmouseup = window.ontouchend = () => {
+    if(!playing) return;
+    clearInterval(timerInt);
+    playing = false;
+    const diff = (Date.now()-start)/1000, bet = parseFloat(document.getElementById('bet-amt').value);
+    const range = settings.winRange || 0.02;
+    
+    if(diff >= (15.00 - range) && diff <= (15.00 + range)) {
+        const winAmt = bet * 10;
+        db.ref('users/'+encodeEmail(userData.email)).update({ bal: userData.bal + winAmt });
+        alert(`🎉 WIN! Time: ${diff.toFixed(2)}s. You got ৳${winAmt}`);
+        addHistory("Won 10X Game", winAmt);
+    } else {
+        alert(`❌ Lost! Time: ${diff.toFixed(2)}s. Target: 15.00s`);
+        addHistory("Game Lost", bet);
+    }
+    document.getElementById('timer').innerText = "0.00s";
+};
+
+// 🛠 জেনারেল ফাংশন
+function nav(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active-nav'));
+    event.currentTarget.classList.add('active-nav');
+}
+
+function addHistory(msg, amt) {
+    db.ref('users/'+encodeEmail(userData.email)+'/hist').push({ msg, amt, t: new Date().toLocaleString() });
+}
+
+function renderHistory() {
+    const h = userData.hist;
+    const box = document.getElementById('u-hist');
+    if(!h) return box.innerHTML = "No history available.";
+    box.innerHTML = Object.values(h).reverse().map(i => `<div style="border-bottom:1px solid #eee; padding:5px 0;">${i.msg} - ৳${i.amt}<br><small>${i.t}</small></div>`).join('');
+}
+
+function logout() { localStorage.removeItem('m15_user'); location.reload(); }
+</script>
+</body>
+</html>
